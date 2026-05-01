@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vault Notes Pro - Encrypted</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- CryptoJS untuk Enkripsi AES-256 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <!-- Library untuk Export PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    
+    <style>
+        :root {
+            --bg: #ffffff;
+            --text: #1a1a1a;
+            --sidebar: #f8f9fa;
+            --border: #e5e7eb;
+            --accent: #2563eb;
+            --hover: #f1f5f9;
+            --danger: #ef4444;
+            --success: #10b981;
+        }
+
+        [data-theme="dark"] {
+            --bg: #0f172a;
+            --text: #f8fafc;
+            --sidebar: #1e293b;
+            --border: #334155;
+            --accent: #3b82f6;
+            --hover: #334155;
+        }
+
+        * { box-sizing: border-box; transition: background-color 0.2s, color 0.2s; }
+        body { margin: 0; font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text); height: 100vh; overflow: hidden; }
+
+        /* Auth Screen */
+        #auth-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--bg); z-index: 1000; display: flex;
+            justify-content: center; align-items: center; flex-direction: column;
+        }
+
+        .auth-card {
+            background: var(--sidebar); padding: 40px; border-radius: 20px;
+            border: 1px solid var(--border); text-align: center; width: 350px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+
+        .pin-input {
+            width: 100%; padding: 15px; font-size: 28px; text-align: center;
+            letter-spacing: 10px; border-radius: 12px; border: 1px solid var(--border);
+            background: var(--bg); color: var(--text); margin: 25px 0; outline: none;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.05);
+        }
+
+        .btn-auth {
+            width: 100%; padding: 14px; background: var(--accent); color: white;
+            border: none; border-radius: 10px; cursor: pointer; font-weight: 600; font-size: 1rem;
+        }
+
+        /* Main Layout */
+        .app-container { display: none; height: 100vh; }
+        .app-container.visible { display: flex; }
+
+        aside { width: 280px; background: var(--sidebar); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+        main { flex: 1; display: flex; flex-direction: column; position: relative; }
+
+        .sidebar-header { padding: 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); }
+        .notes-list { flex: 1; overflow-y: auto; padding: 10px; }
+        .note-item { 
+            padding: 12px; border-radius: 8px; cursor: pointer; margin-bottom: 4px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.9rem;
+        }
+        .note-item:hover { background: var(--hover); }
+        .note-item.active { background: var(--accent); color: white; }
+
+        .toolbar { padding: 15px 25px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+        .editor { flex: 1; padding: 40px; display: flex; flex-direction: column; gap: 15px; overflow-y: auto; }
+        
+        #note-title { font-size: 2rem; font-weight: 600; border: none; background: transparent; color: var(--text); outline: none; }
+        #note-content { flex: 1; font-size: 1.1rem; border: none; background: transparent; color: var(--text); outline: none; resize: none; line-height: 1.7; }
+
+        .btn-icon { background: transparent; border: 1px solid var(--border); color: var(--text); padding: 8px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: 0.85rem; }
+        .btn-icon:hover { background: var(--hover); }
+
+        /* Dropdown Export */
+        .dropdown { position: relative; display: inline-block; }
+        .dropdown-content {
+            display: none; position: absolute; right: 0; top: 100%; background: var(--sidebar);
+            min-width: 180px; box-shadow: 0 8px 16px rgba(0,0,0,0.2); z-index: 10;
+            border-radius: 10px; border: 1px solid var(--border); margin-top: 8px; overflow: hidden;
+        }
+        .dropdown-content button {
+            width: 100%; padding: 12px 15px; text-align: left; background: none; border: none;
+            color: var(--text); cursor: pointer; font-size: 0.9rem; display: flex; align-items: center; gap: 8px;
+        }
+        .dropdown-content button:hover { background: var(--hover); }
+        .dropdown:hover .dropdown-content { display: block; }
+
+        #status-indicator { font-size: 0.75rem; color: var(--success); display: flex; align-items: center; gap: 5px; font-weight: 500; }
+    </style>
+</head>
+<body data-theme="dark">
+
+    <div id="auth-overlay">
+        <div class="auth-card">
+            <div style="background: var(--accent); width: 60px; height: 60px; border-radius: 15px; margin: 0 auto 20px; display: flex; align-items: center; justify-content: center; color: white;">
+                <i data-lucide="shield-check" size="32"></i>
+            </div>
+            <h2 id="auth-title" style="margin: 0;">Vault Notes Pro</h2>
+            <p style="font-size: 0.85rem; opacity: 0.7; margin-top: 10px;">Penyimpanan Rahasia<br>PIN Akses.</p>
+            <input type="password" id="pin-input" class="pin-input" maxlength="6" placeholder="••••••" autofocus>
+            <button class="btn-auth" onclick="handleAuth()">Login</button>
+        </div>
+    </div>
+
+    <div class="app-container" id="app">
+        <aside>
+            <div class="sidebar-header">
+                <span style="font-weight: 600; letter-spacing: -0.5px; font-size: 1.1rem;">Vault Local</span>
+                <div style="display: flex; gap: 6px;">
+                    <button class="btn-icon" onclick="toggleTheme()" title="Mode">
+                        <i data-lucide="sun" id="theme-icon"></i>
+                    </button>
+                    <button class="btn-icon" onclick="logout()" title="Kunci Vault" style="color: var(--danger);">
+                        <i data-lucide="lock"></i>
+                    </button>
+                </div>
+            </div>
+            <div style="padding: 15px;">
+                <button class="btn-auth" style="display: flex; align-items: center; justify-content: center; gap: 10px;" onclick="createNewNote()">
+                    <i data-lucide="plus-circle" size="18"></i> Baru
+                </button>
+            </div>
+            <div class="notes-list" id="notes-list"></div>
+        </aside>
+
+        <main>
+            <div class="toolbar">
+                <div id="status-indicator">
+                    <i data-lucide="shield" size="14"></i> Halaman Rahasia
+                </div>
+                <div style="display: flex; gap: 10px;">
+                    <div class="dropdown">
+                        <button class="btn-icon"><i data-lucide="file-output" size="18"></i> Export</button>
+                        <div class="dropdown-content">
+                            <button onclick="exportFile('txt')"><i data-lucide="file-text" size="16"></i> Plain Text (.txt)</button>
+                            <button onclick="exportFile('pdf')"><i data-lucide="file-down" size="16"></i> PDF Document</button>
+                            <button onclick="exportFile('doc')"><i data-lucide="file-type" size="16"></i> Word (.doc)</button>
+                        </div>
+                    </div>
+                    <button class="btn-icon" style="color: var(--danger); border-color: rgba(239, 68, 68, 0.2);" onclick="deleteNote()">
+                        <i data-lucide="trash-2" size="18"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="editor">
+                <input type="text" id="note-title" placeholder="Judul rahasia..." oninput="autoSave()">
+                <textarea id="note-content" placeholder="Tuliskan sesuatu yang hanya Anda yang tahu..." oninput="autoSave()"></textarea>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        let currentPin = "";
+        let notes = [];
+        let activeNoteId = null;
+
+        function handleAuth() {
+            const input = document.getElementById('pin-input').value;
+            if (input.length < 4) {
+                alert("PIN minimal 4 digit!");
+                return;
+            }
+            currentPin = input;
+            
+            const storedData = localStorage.getItem('vault_secure_data');
+            if (storedData) {
+                const decrypted = decrypt(storedData);
+                if (decrypted) {
+                    try {
+                        notes = JSON.parse(decrypted);
+                    } catch(e) { notes = []; }
+                } else {
+                    alert("PIN Salah! Data tidak bisa didekripsi.");
+                    document.getElementById('pin-input').value = "";
+                    return;
+                }
+            }
+
+            document.getElementById('auth-overlay').style.display = 'none';
+            document.getElementById('app').classList.add('visible');
+            initApp();
+        }
+
+        function encrypt(text) {
+            return CryptoJS.AES.encrypt(text, currentPin).toString();
+        }
+
+        function decrypt(cipher) {
+            try {
+                const bytes = CryptoJS.AES.decrypt(cipher, currentPin);
+                const originalText = bytes.toString(CryptoJS.enc.Utf8);
+                return originalText || null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function initApp() {
+            lucide.createIcons();
+            renderList();
+            if (notes.length > 0) selectNote(notes[0].id);
+            else createNewNote();
+        }
+
+        function createNewNote() {
+            const newNote = { id: Date.now(), title: "", content: "", updated: new Date().toISOString() };
+            notes.unshift(newNote);
+            activeNoteId = newNote.id;
+            saveToStorage();
+            renderList();
+            selectNote(newNote.id);
+        }
+
+        function selectNote(id) {
+            activeNoteId = id;
+            const note = notes.find(n => n.id === id);
+            document.getElementById('note-title').value = note.title;
+            document.getElementById('note-content').value = note.content;
+            renderList();
+        }
+
+        function autoSave() {
+            const title = document.getElementById('note-title').value;
+            const content = document.getElementById('note-content').value;
+            const index = notes.findIndex(n => n.id === activeNoteId);
+            
+            if (index !== -1) {
+                notes[index].title = title;
+                notes[index].content = content;
+                notes[index].updated = new Date().toISOString();
+                saveToStorage();
+                
+                clearTimeout(window.saveTimer);
+                window.saveTimer = setTimeout(renderList, 1000);
+            }
+        }
+
+        function saveToStorage() {
+            const encrypted = encrypt(JSON.stringify(notes));
+            localStorage.setItem('vault_secure_data', encrypted);
+        }
+
+        function renderList() {
+            const list = document.getElementById('notes-list');
+            list.innerHTML = '';
+            notes.forEach(note => {
+                const item = document.createElement('div');
+                item.className = `note-item ${note.id === activeNoteId ? 'active' : ''}`;
+                item.innerText = note.title || "Catatan Tanpa Judul";
+                item.onclick = () => selectNote(note.id);
+                list.appendChild(item);
+            });
+        }
+
+        function deleteNote() {
+            if (confirm("Hapus catatan ini?")) {
+                notes = notes.filter(n => n.id !== activeNoteId);
+                saveToStorage();
+                if (notes.length > 0) selectNote(notes[0].id);
+                else createNewNote();
+            }
+        }
+
+        function exportFile(type) {
+            const title = document.getElementById('note-title').value || "Catatan";
+            const content = document.getElementById('note-content').value;
+            
+            if (type === 'txt') {
+                download(new Blob([`${title}\n\n${content}`]), `${title}.txt`);
+            } else if (type === 'doc') {
+                const docContent = `<html><body style="font-family: Arial"><h1>${title}</h1><p>${content.replace(/\n/g, '<br>')}</p></body></html>`;
+                download(new Blob([docContent], {type: 'application/msword'}), `${title}.doc`);
+            } else if (type === 'pdf') {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF();
+                doc.setFont("helvetica", "bold");
+                doc.text(title, 20, 20);
+                doc.setFont("helvetica", "normal");
+                const splitText = doc.splitTextToSize(content, 170);
+                doc.text(splitText, 20, 35);
+                doc.save(`${title}.pdf`);
+            }
+        }
+
+        function download(blob, name) {
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = name;
+            a.click();
+        }
+
+        function toggleTheme() {
+            const body = document.body;
+            const current = body.getAttribute('data-theme');
+            const target = current === 'light' ? 'dark' : 'light';
+            body.setAttribute('data-theme', target);
+            document.getElementById('theme-icon').setAttribute('data-lucide', target === 'light' ? 'moon' : 'sun');
+            lucide.createIcons();
+        }
+
+        function logout() {
+            location.reload();
+        }
+
+        document.getElementById('pin-input').addEventListener('keypress', (e) => {
+            if(e.key === 'Enter') handleAuth();
+        });
+
+        lucide.createIcons();
+    </script>
+</body>
+</html>
