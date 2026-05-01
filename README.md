@@ -17,7 +17,7 @@
 
 ## 🛠️ Teknologi yang Digunakan
 
-- **Frontend:** HTML5, CSS3 (Custom Properties), JavaScript (Vanilla ES6).
+- **Frontend:** HTML5, CSS3, JavaScript (Vanilla ES6).
 - **Icons:** [Lucide Icons](https://lucide.dev/).
 - **Fonts:** [Inter Font Family](https://fonts.google.com/specimen/Inter).
 - **Encryption:** [CryptoJS](https://cryptojs.gitbook.io/docs/).
